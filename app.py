@@ -47,9 +47,11 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
     points, colors, layers = [], [], []
 
     def add_points(xyz, rgb, layer_id):
-        points.append(xyz.reshape(-1, 3))
-        colors.append(rgb.reshape(-1, 3))
-        layers.append(np.full(xyz.size // 3, layer_id, dtype=float))
+        pts = np.asarray(xyz, dtype=float).reshape(-1, 3)
+        cols = np.broadcast_to(np.asarray(rgb, dtype=float), pts.shape)
+        points.append(pts)
+        colors.append(cols)
+        layers.append(np.full(len(pts), layer_id, dtype=float))
 
     u = np.linspace(0, 2 * np.pi, 70)
     v = np.linspace(0.0, 1.0, 42)
@@ -96,10 +98,10 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
             flare = 0.22 if is_outer else 0.12
             r = scale * (0.48 * outline + flare * (s ** 2.1))
             width = scale * 0.42 * outline * u_p
-            height = scale * 1.15 * s
             cup = scale * 0.08 * (u_p ** 2)
             px = (r - cup) * np.cos(angle) - width * np.sin(angle)
             py = (r - cup) * np.sin(angle) + width * np.cos(angle)
+            height = np.broadcast_to(scale * 1.15 * s, px.shape)
             world_pts = np.stack([px, py, height], axis=-1) @ rot.T + center
 
             border = np.abs(u_p)
@@ -107,6 +109,7 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
             col = mix(petal_pink, petal_pale, smoothstep(0.55, 0.95, s) * 0.6 + 0.4 * border)
             col = mix(col, petal_deep, np.clip(0.65 * heart, 0, 1))
             col = mix(col, petal_base, smoothstep(0.18, 0.0, s) * 0.7)
+            col = np.broadcast_to(col, world_pts.shape)
             add_points(world_pts, col, layer_id)
 
     tulip_positions = [

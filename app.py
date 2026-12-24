@@ -3,6 +3,7 @@ import tempfile
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
+from PIL import Image, ImageDraw, ImageFont
 import streamlit as st
 
 st.set_page_config(page_title="3D Diamond Bouquet", page_icon="🌷", layout="centered")
@@ -15,22 +16,67 @@ with st.sidebar:
     frames = st.slider("Animation frames", 36, 90, 60, step=6)
     fps = st.slider("FPS", 10, 24, 16)
     petal_color = st.color_picker("Petal accent", "#EB5E82")
-    bg_color = st.color_picker("Background", "#050505")
+    bg_color = st.color_picker("Background", "#2B141E")
+    st.divider()
+    bg_text = st.text_input("Background word", value="Alf salama ya lilooo")
+    text_color = st.color_picker("Text color", "#FCEEF2")
+    text_size = st.slider("Text size", 18, 64, 34)
+
 
 def hex_to_rgb(h):
     h = h.lstrip("#")
-    return np.array([int(h[i:i+2], 16) / 255.0 for i in (0, 2, 4)])
+    return np.array([int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)])
+
 
 def mix(c1, c2, t):
     t = np.clip(t, 0.0, 1.0)[..., None]
     return c1 * (1.0 - t) + c2 * t
 
+
 def smoothstep(edge0, edge1, x):
     t = np.clip((x - edge0) / (edge1 - edge0 + 1e-8), 0.0, 1.0)
     return t * t * (3.0 - 2.0 * t)
 
+
+def make_tulip_positions(rng):
+    positions = [(0.00, 0.00, 1.12, 0.00, 0.00, 0.44)]
+    for k in range(6):
+        ang = k * (2 * np.pi / 6)
+        r = 0.36
+        x, y = r * np.cos(ang), r * np.sin(ang)
+        positions.append((x, y, 1.00, -0.22 * y, 0.22 * x, 0.41))
+    for k in range(9):
+        ang = k * (2 * np.pi / 9) + 0.25
+        r = 0.64
+        x, y = r * np.cos(ang), r * np.sin(ang)
+        z = 0.86 + rng.uniform(-0.04, 0.04)
+        positions.append((x, y, z, -0.42 * y, 0.42 * x, 0.39))
+    for k in range(9):
+        ang = k * (2 * np.pi / 9) + 0.6
+        r = 0.88
+        x, y = r * np.cos(ang), r * np.sin(ang)
+        z = 0.74 + rng.uniform(-0.04, 0.04)
+        positions.append((x, y, z, -0.58 * y, 0.58 * x, 0.37))
+    return positions
+
+
+def load_pil_font(size):
+    candidates = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/Library/Fonts/Arial Bold.ttf",
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                return ImageFont.truetype(path, size=size)
+            except OSError:
+                pass
+    return ImageFont.load_default()
+
+
 @st.cache_data(show_spinner="Rendering glowing 3D bouquet...")
-def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
+def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex, bg_word, txt_hex, txt_size):
     rng = np.random.default_rng(42)
 
     stem_dark = np.array([0.06, 0.20, 0.09])
@@ -48,7 +94,7 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
     light_dir = np.array([0.45, -0.55, 0.70])
     light_dir /= np.linalg.norm(light_dir)
 
-    points, colors, layers, normals = [], [], [], []
+    points, colors, layers = [], [], []
 
     def add_points(xyz, rgb, layer_id, nrm=None):
         pts = np.asarray(xyz, dtype=float).reshape(-1, 3)
@@ -76,12 +122,11 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
         points.append(pts)
         colors.append(cols)
         layers.append(np.full(len(pts), layer_id, dtype=float))
-        normals.append(nrm_arr)
 
     u = np.linspace(0, 2 * np.pi, 64)
     v = np.linspace(0.0, 1.0, 38)
     U, V = np.meshgrid(u, v)
-    r_wrap = 0.19 + 0.84 * (V ** 1.12) + 0.04 * np.sin(6 * U) * (V ** 1.4)
+    r_wrap = 0.21 + 0.96 * (V ** 1.12) + 0.04 * np.sin(6 * U) * (V ** 1.4)
     z_wrap = -1.78 + 2.10 * V + 0.07 * np.cos(3 * U) * V
     wx, wy = r_wrap * np.cos(U), r_wrap * np.sin(U)
     c_wrap = mix(wrap_dark, wrap_light, (0.5 + 0.5 * np.sin(U - 0.7)) * 0.75 + 0.25 * V)
@@ -91,7 +136,7 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
     u_r = np.linspace(0, 2 * np.pi, 56)
     v_r = np.linspace(-0.07, 0.07, 7)
     UR, VR = np.meshgrid(u_r, v_r)
-    r_rib = 0.43 + 0.015 * np.cos(4 * UR)
+    r_rib = 0.47 + 0.015 * np.cos(4 * UR)
     c_rib = mix(ribbon_dark, ribbon_light, 0.5 + 0.5 * np.cos(UR + 0.4))
     add_points(np.stack([r_rib * np.cos(UR), r_rib * np.sin(UR), -1.08 + VR], axis=-1), c_rib, 1.0)
 
@@ -99,8 +144,8 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
         t = np.linspace(0, np.pi, 22)
         s = np.linspace(-0.035, 0.035, 5)
         T, S = np.meshgrid(t, s)
-        bx = side * (0.25 * np.sin(T))
-        by = 0.45 + 0.10 * np.sin(T)
+        bx = side * (0.26 * np.sin(T))
+        by = 0.49 + 0.10 * np.sin(T)
         bz = -1.08 + 0.12 * np.sin(2 * T) + S
         add_points(np.stack([bx, by, bz], axis=-1), mix(ribbon_dark, ribbon_light, np.sin(T)), 1.2)
 
@@ -147,25 +192,9 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
             col = np.broadcast_to(col, world_pts.shape)
             add_points(world_pts, col, layer_id, world_nrm)
 
-    tulip_positions = [
-        (0.00,  0.00, 1.05,  0.00,  0.00, 0.44),
-        (0.36,  0.14, 0.98, -0.14,  0.24, 0.42),
-        (-0.36, 0.12, 1.00, -0.12, -0.26, 0.42),
-        (0.18, -0.34, 0.96,  0.24,  0.14, 0.41),
-        (-0.20, -0.32, 0.97, 0.22, -0.16, 0.41),
-        (0.00,  0.38, 0.94, -0.26,  0.00, 0.41),
-        (0.64, -0.12, 0.84,  0.10,  0.48, 0.39),
-        (-0.62, -0.10, 0.85, 0.08, -0.46, 0.39),
-        (0.48,  0.46, 0.82, -0.34,  0.38, 0.39),
-        (-0.48, 0.46, 0.83, -0.34, -0.36, 0.39),
-        (0.38, -0.56, 0.80,  0.44,  0.28, 0.38),
-        (-0.38, -0.54, 0.81, 0.42, -0.28, 0.38),
-        (0.72,  0.24, 0.78, -0.20,  0.54, 0.38),
-        (-0.70, 0.24, 0.79, -0.20, -0.52, 0.38),
-        (0.00, -0.64, 0.78,  0.48,  0.00, 0.38),
-    ]
+    tulip_positions = make_tulip_positions(rng)
     for idx, (x, y, z, tx, ty, sc) in enumerate(tulip_positions):
-        build_tulip(np.array([x, y, z]), tx, ty, scale=sc, layer_id=2.0 + idx * 0.15)
+        build_tulip(np.array([x, y, z]), tx, ty, scale=sc, layer_id=2.0 + idx * 0.12)
 
     pts = np.vstack(points)
     cols = np.vstack(colors)
@@ -179,6 +208,7 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
     halo_cols = np.clip(petal_main * 0.85 + 0.15, 0.0, 1.0)
 
     fig = plt.figure(figsize=(6.0, 7.5), facecolor=bg_hex)
+    fig.patch.set_facecolor(bg_hex)
     ax = fig.add_subplot(111, projection="3d", facecolor=bg_hex)
 
     intro_frames = max(6, int(frames * 0.22))
@@ -187,9 +217,9 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
         ax.cla()
         ax.set_facecolor(bg_hex)
         ax.set_axis_off()
-        ax.set_xlim(-1.38, 1.38)
-        ax.set_ylim(-1.38, 1.38)
-        ax.set_zlim(-1.90, 2.15)
+        ax.set_xlim(-1.55, 1.55)
+        ax.set_ylim(-1.55, 1.55)
+        ax.set_zlim(-1.95, 2.25)
 
         if frame < intro_frames:
             t_flare = (frame + 1) / intro_frames
@@ -198,7 +228,7 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
             ax.scatter(
                 halo_pts[:, 0], halo_pts[:, 1], halo_pts[:, 2],
                 c=[halo_cols], marker="o", s=flare_size,
-                alpha=flare_alpha, linewidths=0, edgecolors="none"
+                alpha=flare_alpha, linewidths=0, edgecolors="none",
             )
             n = max(1, int(total_pts * 0.06 * t_flare))
         else:
@@ -208,13 +238,13 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
             ax.scatter(
                 halo_pts[:, 0], halo_pts[:, 1], halo_pts[:, 2],
                 c=[halo_cols], marker="o", s=marker_size * 5.5,
-                alpha=glow_alpha, linewidths=0, edgecolors="none"
+                alpha=glow_alpha, linewidths=0, edgecolors="none",
             )
 
         ax.scatter(
             pts[:n, 0], pts[:n, 1], pts[:n, 2],
             c=cols[:n], marker="s", s=marker_size,
-            depthshade=True, linewidths=0, edgecolors="none"
+            depthshade=True, linewidths=0, edgecolors="none",
         )
         ax.view_init(elev=22, azim=-75 + frame * 1.3)
         return ()
@@ -227,12 +257,54 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
     try:
         ani.save(tmp_path, writer=PillowWriter(fps=fps), dpi=115)
         plt.close(fig)
+
+        clean_word = (bg_word or "").strip()
+        if clean_word:
+            im = Image.open(tmp_path)
+            frames_out = []
+            durations = im.info.get("duration", int(1000 / fps))
+            font = load_pil_font(int(txt_size))
+            txt_rgb = tuple(int(v * 255) for v in hex_to_rgb(txt_hex))
+            shadow_rgb = (18, 8, 13, 190)
+
+            try:
+                for i in range(im.n_frames):
+                    im.seek(i)
+                    frame_rgba = im.convert("RGBA")
+                    overlay = Image.new("RGBA", frame_rgba.size, (0, 0, 0, 0))
+                    draw = ImageDraw.Draw(overlay)
+                    bbox = draw.textbbox((0, 0), clean_word, font=font)
+                    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+                    x = max(12, (frame_rgba.width - tw) // 2)
+                    y = max(12, frame_rgba.height - th - 36)
+
+                    alpha_val = int(255 * min(0.95, 0.35 + 0.60 * ((i + 1) / max(1, im.n_frames))))
+                    draw.text((x + 2, y + 2), clean_word, fill=shadow_rgb, font=font)
+                    draw.text((x, y), clean_word, fill=(*txt_rgb, alpha_val), font=font)
+
+                    composed = Image.alpha_composite(frame_rgba, overlay)
+                    frames_out.append(composed.convert("P", palette=Image.ADAPTIVE))
+
+                frames_out[0].save(
+                    tmp_path,
+                    save_all=True,
+                    append_images=frames_out[1:],
+                    duration=durations,
+                    loop=0,
+                )
+            finally:
+                im.close()
+
         with open(tmp_path, "rb") as f:
             return f.read()
     finally:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
 
-gif_bytes = render_bouquet_gif(marker_size, frames, fps, petal_color, bg_color)
+
+gif_bytes = render_bouquet_gif(
+    marker_size, frames, fps, petal_color, bg_color, bg_text, text_color, text_size
+)
 st.image(gif_bytes, width="stretch")
+st.caption(f"Tulips: 25 | Word: {bg_text or 'None'}")
 st.download_button("Download GIF", data=gif_bytes, file_name="diamond_bouquet.gif", mime="image/gif")

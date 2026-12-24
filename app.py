@@ -66,6 +66,8 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
             nrm_arr = rad / norms
         else:
             nrm_arr = np.asarray(nrm, dtype=float).reshape(-1, 3)
+            if len(nrm_arr) == 1 and len(pts) > 1:
+                nrm_arr = np.repeat(nrm_arr, len(pts), axis=0)
 
         ndotl = np.clip(nrm_arr @ light_dir, -0.2, 1.0)
         shade = 0.62 + 0.48 * ((ndotl + 0.2) / 1.2)
@@ -76,7 +78,6 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
         layers.append(np.full(len(pts), layer_id, dtype=float))
         normals.append(nrm_arr)
 
-    # Kraft wrapping cone
     u = np.linspace(0, 2 * np.pi, 64)
     v = np.linspace(0.0, 1.0, 38)
     U, V = np.meshgrid(u, v)
@@ -87,7 +88,6 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
     w_nrm = np.stack([np.cos(U), np.sin(U), np.full_like(U, -0.35)], axis=-1)
     add_points(np.stack([wx, wy, z_wrap], axis=-1), c_wrap, 0.0, w_nrm)
 
-    # Ribbon & bow
     u_r = np.linspace(0, 2 * np.pi, 56)
     v_r = np.linspace(-0.07, 0.07, 7)
     UR, VR = np.meshgrid(u_r, v_r)
@@ -132,7 +132,11 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
             local_pts = np.stack([px, py, height], axis=-1)
             world_pts = local_pts @ rot.T + center
 
-            local_nrm = np.stack([np.cos(angle) * 0.6, np.sin(angle) * 0.6, np.full_like(px, 0.55)], axis=-1)
+            local_nrm = np.stack([
+                np.full_like(px, np.cos(angle) * 0.6),
+                np.full_like(px, np.sin(angle) * 0.6),
+                np.full_like(px, 0.55),
+            ], axis=-1)
             world_nrm = local_nrm @ rot.T
 
             edge = np.abs(u_p)
@@ -147,89 +151,4 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
         (0.00,  0.00, 1.05,  0.00,  0.00, 0.44),
         (0.36,  0.14, 0.98, -0.14,  0.24, 0.42),
         (-0.36, 0.12, 1.00, -0.12, -0.26, 0.42),
-        (0.18, -0.34, 0.96,  0.24,  0.14, 0.41),
-        (-0.20,-0.32, 0.97,  0.22, -0.16, 0.41),
-        (0.00,  0.38, 0.94, -0.26,  0.00, 0.41),
-        (0.64, -0.12, 0.84,  0.10,  0.48, 0.39),
-        (-0.62,-0.10, 0.85,  0.08, -0.46, 0.39),
-        (0.48,  0.46, 0.82, -0.34,  0.38, 0.39),
-        (-0.48, 0.46, 0.83, -0.34, -0.36, 0.39),
-        (0.38, -0.56, 0.80,  0.44,  0.28, 0.38),
-        (-0.38,-0.54, 0.81,  0.42, -0.28, 0.38),
-        (0.72,  0.24, 0.78, -0.20,  0.54, 0.38),
-        (-0.70, 0.24, 0.79, -0.20, -0.52, 0.38),
-        (0.00, -0.64, 0.78,  0.48,  0.00, 0.38),
-    ]
-    for idx, (x, y, z, tx, ty, sc) in enumerate(tulip_positions):
-        build_tulip(np.array([x, y, z]), tx, ty, scale=sc, layer_id=2.0 + idx * 0.15)
-
-    pts = np.vstack(points)
-    cols = np.vstack(colors)
-    lay = np.concatenate(layers)
-    order = np.argsort(lay + rng.uniform(0, 0.08, size=lay.shape))
-    pts, cols = pts[order], cols[order]
-    total_pts = len(pts)
-
-    # Subsample a few points for the soft halo behind the bouquet
-    halo_idx = rng.choice(total_pts, size=min(650, total_pts), replace=False)
-    halo_pts = pts[halo_idx]
-    halo_cols = np.clip(petal_main * 0.85 + 0.15, 0.0, 1.0)
-
-    fig = plt.figure(figsize=(6.0, 7.5), facecolor=bg_hex)
-    ax = fig.add_subplot(111, projection="3d", facecolor=bg_hex)
-
-    intro_frames = max(6, int(frames * 0.22))
-
-    def update(frame):
-        ax.cla()
-        ax.set_facecolor(bg_hex)
-        ax.set_axis_off()
-        ax.set_xlim(-1.38, 1.38)
-        ax.set_ylim(-1.38, 1.38)
-        ax.set_zlim(-1.90, 2.15)
-
-        if frame < intro_frames:
-            t_flare = (frame + 1) / intro_frames
-            flare_alpha = 0.28 * np.sin(np.pi * t_flare)
-            flare_size = marker_size * (4.0 + 9.0 * t_flare)
-            ax.scatter(
-                halo_pts[:, 0], halo_pts[:, 1], halo_pts[:, 2],
-                c=[halo_cols], marker="o", s=flare_size,
-                alpha=flare_alpha, linewidths=0, edgecolors="none"
-            )
-            n = max(1, int(total_pts * 0.06 * t_flare))
-        else:
-            progress = (frame - intro_frames + 1) / max(1, frames - intro_frames)
-            n = max(1, int(total_pts * min(1.0, progress * 1.08)))
-            glow_alpha = 0.14 * (1.0 - 0.5 * progress)
-            ax.scatter(
-                halo_pts[:, 0], halo_pts[:, 1], halo_pts[:, 2],
-                c=[halo_cols], marker="o", s=marker_size * 5.5,
-                alpha=glow_alpha, linewidths=0, edgecolors="none"
-            )
-
-        ax.scatter(
-            pts[:n, 0], pts[:n, 1], pts[:n, 2],
-            c=cols[:n], marker="s", s=marker_size,
-            depthshade=True, linewidths=0, edgecolors="none"
-        )
-        ax.view_init(elev=22, azim=-75 + frame * 1.3)
-        return ()
-
-    ani = FuncAnimation(fig, update, frames=frames, interval=1000 / fps, blit=False)
-
-    with tempfile.NamedTemporaryFile(suffix=".gif", delete=False) as tmp:
-        tmp_path = tmp.name
-
-    try:
-        ani.save(tmp_path, writer=PillowWriter(fps=fps), dpi=115)
-        plt.close(fig)
-        with open(tmp_path, "rb") as f:
-            return f.read()
-    finally:
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
-
-gif_bytes = render_bouquet_gif(marker_size, frames, fps, petal_color, bg_color)
-st.image(gif_bytes, width="stretch")
-st.download_button("Download GIF", data=gif_bytes, file_name="diamond_bouquet.gif", mime="image/gif")
+        (0.18, -0.34, 0.96,

@@ -18,9 +18,9 @@ with st.sidebar:
     petal_color = st.color_picker("Petal accent", "#EB5E82")
     bg_color = st.color_picker("Background", "#2B141E")
     st.divider()
-    bg_text = st.text_input("Background word", value="Alf salama ya lilooo")
+    bg_text = st.text_input("Background word", value="Alf salama ya lilooo😍")
     text_color = st.color_picker("Text color", "#FCEEF2")
-    text_size = st.slider("Text size", 18, 64, 34)
+    text_size = st.slider("Text size", 24, 110, 68)
 
 
 def hex_to_rgb(h):
@@ -63,16 +63,32 @@ def make_tulip_positions(rng):
 def load_pil_font(size):
     candidates = [
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
         "/System/Library/Fonts/Helvetica.ttc",
         "/Library/Fonts/Arial Bold.ttf",
     ]
     for path in candidates:
         if os.path.exists(path):
             try:
-                return ImageFont.truetype(path, size=size)
+                return ImageFont.truetype(path, size=int(size))
             except OSError:
                 pass
     return ImageFont.load_default()
+
+
+def load_emoji_font(size):
+    candidates = [
+        "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+        "/System/Library/Fonts/Apple Color Emoji.ttc",
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                return ImageFont.truetype(path, size=int(size))
+            except OSError:
+                pass
+    return None
 
 
 @st.cache_data(show_spinner="Rendering glowing 3D bouquet...")
@@ -263,9 +279,22 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex, bg_word, txt
             im = Image.open(tmp_path)
             frames_out = []
             durations = im.info.get("duration", int(1000 / fps))
-            font = load_pil_font(int(txt_size))
+            max_w = int(im.width * 0.92)
+
+            probe_draw = ImageDraw.Draw(Image.new("RGBA", (10, 10), (0, 0, 0, 0)))
+            current_size = int(txt_size)
+            font = load_pil_font(current_size)
+            bbox = probe_draw.textbbox((0, 0), clean_word, font=font)
+            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+            while tw > max_w and current_size > 16:
+                current_size -= 2
+                font = load_pil_font(current_size)
+                bbox = probe_draw.textbbox((0, 0), clean_word, font=font)
+                tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+
+            emoji_font = load_emoji_font(max(24, min(109, current_size)))
             txt_rgb = tuple(int(v * 255) for v in hex_to_rgb(txt_hex))
-            shadow_rgb = (18, 8, 13, 190)
+            shadow_rgb = (18, 8, 13, 215)
 
             try:
                 for i in range(im.n_frames):
@@ -273,14 +302,24 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex, bg_word, txt
                     frame_rgba = im.convert("RGBA")
                     overlay = Image.new("RGBA", frame_rgba.size, (0, 0, 0, 0))
                     draw = ImageDraw.Draw(overlay)
-                    bbox = draw.textbbox((0, 0), clean_word, font=font)
-                    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-                    x = max(12, (frame_rgba.width - tw) // 2)
-                    y = max(12, frame_rgba.height - th - 36)
+                    x = max(8, (frame_rgba.width - tw) // 2)
+                    y = max(8, frame_rgba.height - th - 24)
 
-                    alpha_val = int(255 * min(0.95, 0.35 + 0.60 * ((i + 1) / max(1, im.n_frames))))
-                    draw.text((x + 2, y + 2), clean_word, fill=shadow_rgb, font=font)
+                    alpha_val = int(255 * min(0.98, 0.45 + 0.53 * ((i + 1) / max(1, im.n_frames))))
+                    for dx, dy in [(-3, 0), (3, 0), (0, -3), (0, 3), (3, 3)]:
+                        draw.text((x + dx, y + dy), clean_word, fill=shadow_rgb, font=font)
                     draw.text((x, y), clean_word, fill=(*txt_rgb, alpha_val), font=font)
+
+                    if emoji_font is not None and "😍" in clean_word:
+                        try:
+                            draw.text(
+                                (min(frame_rgba.width - 40, x + tw + 4), y),
+                                "😍",
+                                font=emoji_font,
+                                embedded_color=True,
+                            )
+                        except TypeError:
+                            pass
 
                     composed = Image.alpha_composite(frame_rgba, overlay)
                     frames_out.append(composed.convert("P", palette=Image.ADAPTIVE))

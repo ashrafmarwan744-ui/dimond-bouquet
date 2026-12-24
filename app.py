@@ -1,4 +1,3 @@
-import io
 import os
 import tempfile
 import numpy as np
@@ -12,9 +11,9 @@ st.caption("Interactive 3D voxel tulip bouquet animation")
 
 with st.sidebar:
     st.header("Controls")
-    marker_size = st.slider("Diamond / pixel size", 6, 32, 14)
-    frames = st.slider("Animation frames", 40, 120, 75, step=5)
-    fps = st.slider("FPS", 10, 30, 18)
+    marker_size = st.slider("Diamond / pixel size", 12, 48, 26)
+    frames = st.slider("Animation frames", 24, 80, 45, step=5)
+    fps = st.slider("FPS", 8, 24, 14)
     petal_color = st.color_picker("Petal accent", "#EB6685")
     bg_color = st.color_picker("Background", "#050505")
 
@@ -61,24 +60,24 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
         colors.append(cols)
         layers.append(np.full(len(pts), layer_id, dtype=float))
 
-    u = np.linspace(0, 2 * np.pi, 70)
-    v = np.linspace(0.0, 1.0, 42)
+    u = np.linspace(0, 2 * np.pi, 55)
+    v = np.linspace(0.0, 1.0, 32)
     U, V = np.meshgrid(u, v)
     r_wrap = 0.22 + 0.85 * (V ** 1.15) + 0.07 * np.sin(5 * U) * (V ** 1.5)
     z_wrap = -1.6 + 2.55 * V + 0.12 * np.cos(3 * U) * V
     c_wrap = mix(wrap_dark, wrap_light, (0.5 + 0.5 * np.sin(U - 0.6)) * 0.7 + 0.3 * V)
     add_points(np.stack([r_wrap * np.cos(U), r_wrap * np.sin(U), z_wrap], axis=-1), c_wrap, 0.0)
 
-    u_r = np.linspace(0, 2 * np.pi, 65)
-    v_r = np.linspace(-0.08, 0.08, 10)
+    u_r = np.linspace(0, 2 * np.pi, 50)
+    v_r = np.linspace(-0.08, 0.08, 8)
     UR, VR = np.meshgrid(u_r, v_r)
     r_rib = 0.45 + 0.02 * np.cos(4 * UR)
     c_rib = mix(ribbon_dark, ribbon_light, 0.5 + 0.5 * np.cos(UR + 0.5))
     add_points(np.stack([r_rib * np.cos(UR), r_rib * np.sin(UR), -0.85 + VR], axis=-1), c_rib, 1.0)
 
     for side in [-1, 1]:
-        t = np.linspace(0, np.pi, 28)
-        s = np.linspace(-0.04, 0.04, 6)
+        t = np.linspace(0, np.pi, 22)
+        s = np.linspace(-0.04, 0.04, 5)
         T, S = np.meshgrid(t, s)
         bx = side * (0.28 * np.sin(T))
         by = 0.48 + 0.12 * np.sin(T)
@@ -86,8 +85,8 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
         add_points(np.stack([bx, by, bz], axis=-1), mix(ribbon_dark, ribbon_light, np.sin(T)), 1.2)
 
     def build_tulip(center, tilt_x, tilt_y, scale=0.35, layer_id=2.0):
-        s = np.linspace(0.0, 1.0, 14)[:, None]
-        u_p = np.linspace(-1.0, 1.0, 10)[None, :]
+        s = np.linspace(0.0, 1.0, 12)[:, None]
+        u_p = np.linspace(-1.0, 1.0, 9)[None, :]
         outline = (np.sin(np.pi * (0.18 + 0.78 * s)) ** 0.72) * (1.0 - 0.15 * s**2)
 
         cx, sx = np.cos(tilt_x), np.sin(tilt_x)
@@ -96,7 +95,7 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
         ry = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
         rot = ry @ rx
 
-        st_z = np.linspace(-1.1, 0.0, 16)
+        st_z = np.linspace(-1.1, 0.0, 12)
         stem_world = np.stack([np.zeros_like(st_z), np.zeros_like(st_z), st_z], axis=-1) @ rot.T + center
         add_points(stem_world, mix(stem_dark, stem_light, np.linspace(0.2, 0.9, st_z.size)), layer_id - 0.4)
 
@@ -146,24 +145,27 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
     order = np.argsort(lay + rng.uniform(0, 0.08, size=lay.shape))
     pts, cols = pts[order], cols[order]
 
-    fig = plt.figure(figsize=(6.0, 7.5), facecolor=bg_hex)
-    ax = fig.add_subplot(111, projection="3d", facecolor=bg_hex)
-    ax.set_axis_off()
-    ax.set_xlim(-1.25, 1.25)
-    ax.set_ylim(-1.25, 1.25)
-    ax.set_zlim(-1.7, 1.65)
-    scat = ax.scatter([], [], [], c=[], marker="s", s=marker_size, depthshade=True, linewidths=0)
-
     total_pts = len(pts)
 
+    fig = plt.figure(figsize=(6.0, 7.5), facecolor=bg_hex)
+    ax = fig.add_subplot(111, projection="3d", facecolor=bg_hex)
+
     def update(frame):
-        progress = min(1.0, (frame + 1) / (frames * 0.78))
-        n = int(total_pts * progress)
-        if n > 0:
-            scat._offsets3d = (pts[:n, 0], pts[:n, 1], pts[:n, 2])
-            scat.set_color(cols[:n])
-        ax.view_init(elev=14, azim=-75 + frame * 0.9)
-        return (scat,)
+        ax.cla()
+        ax.set_facecolor(bg_hex)
+        ax.set_axis_off()
+        ax.set_xlim(-1.25, 1.25)
+        ax.set_ylim(-1.25, 1.25)
+        ax.set_zlim(-1.7, 1.65)
+        progress = min(1.0, (frame + 1) / max(1, int(frames * 0.8)))
+        n = max(1, int(total_pts * progress))
+        ax.scatter(
+            pts[:n, 0], pts[:n, 1], pts[:n, 2],
+            c=cols[:n], marker="s", s=marker_size,
+            depthshade=True, linewidths=0, edgecolors="none"
+        )
+        ax.view_init(elev=16, azim=-75 + frame * 1.4)
+        return ()
 
     ani = FuncAnimation(fig, update, frames=frames, interval=1000 / fps, blit=False)
 
@@ -171,7 +173,7 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
         tmp_path = tmp.name
 
     try:
-        ani.save(tmp_path, writer=PillowWriter(fps=fps))
+        ani.save(tmp_path, writer=PillowWriter(fps=fps), dpi=110)
         plt.close(fig)
         with open(tmp_path, "rb") as f:
             return f.read()
@@ -180,5 +182,5 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
             os.remove(tmp_path)
 
 gif_bytes = render_bouquet_gif(marker_size, frames, fps, petal_color, bg_color)
-st.image(gif_bytes, use_container_width=True)
+st.image(gif_bytes, width="stretch")
 st.download_button("Download GIF", data=gif_bytes, file_name="diamond_bouquet.gif", mime="image/gif")

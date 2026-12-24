@@ -1,4 +1,6 @@
 import io
+import os
+import tempfile
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
@@ -164,11 +166,18 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
         return (scat,)
 
     ani = FuncAnimation(fig, update, frames=frames, interval=1000 / fps, blit=False)
-    buf = io.BytesIO()
-    ani.save(buf, writer=PillowWriter(fps=fps))
-    plt.close(fig)
-    buf.seek(0)
-    return buf.getvalue()
+
+    with tempfile.NamedTemporaryFile(suffix=".gif", delete=False) as tmp:
+        tmp_path = tmp.name
+
+    try:
+        ani.save(tmp_path, writer=PillowWriter(fps=fps))
+        plt.close(fig)
+        with open(tmp_path, "rb") as f:
+            return f.read()
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
 
 gif_bytes = render_bouquet_gif(marker_size, frames, fps, petal_color, bg_color)
 st.image(gif_bytes, use_container_width=True)

@@ -48,7 +48,13 @@ def render_bouquet_gif(marker_size, frames, fps, petal_hex, bg_hex):
 
     def add_points(xyz, rgb, layer_id):
         pts = np.asarray(xyz, dtype=float).reshape(-1, 3)
-        cols = np.broadcast_to(np.asarray(rgb, dtype=float), pts.shape)
+        rgb_arr = np.asarray(rgb, dtype=float)
+        if rgb_arr.ndim == 1:
+            cols = np.repeat(rgb_arr[None, :], len(pts), axis=0)
+        else:
+            cols = rgb_arr.reshape(-1, 3)
+            if len(cols) == 1 and len(pts) > 1:
+                cols = np.repeat(cols, len(pts), axis=0)
         points.append(pts)
         colors.append(cols)
         layers.append(np.full(len(pts), layer_id, dtype=float))
